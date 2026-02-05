@@ -10,67 +10,94 @@ type ApiData = {
 };
 
 function App() {
-  const [apiData, setApiData] = useState<ApiData | null>(null);
   const [fullApiData, setFullApiData] = useState<ApiData[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState<string>("");
+
+  const [favorites, setFavorites] = useState<ApiData[]>(() => {
+    const saved = localStorage.getItem("my-favorites");
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  useEffect(() => {
+    localStorage.setItem("my-favorites", JSON.stringify(favorites));
+  }, [favorites]);
 
   const fetchAllData = async () => {
     setLoading(true);
     try {
       const res = await axios.get<ApiData[]>("https://jsonplaceholder.typicode.com/todos");
       setFullApiData(res.data);
-      setApiData(null);
     } catch (err) {
-      setError("Erro ao carregar lista.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchData = async () => {
-    setLoading(true);
-    setError(null);
-    let randomNumber = Math.floor(Math.random() * 100) + 1;
-    try {
-      const res = await axios.get<ApiData>(`https://jsonplaceholder.typicode.com/todos/${randomNumber}`);
-      setApiData(res.data);
-      setFullApiData([]);
-    } catch (err) {
-      setError("Erro ao carregar tarefa.");
+      console.error("Erro ao carregar lista.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    fetchAllData();
   }, []);
 
-  if (loading) return <div className="container"><h1>Carregando...</h1></div>;
+  const toggleFavorite = (todo: ApiData) => {
+    const isFavorite = favorites.some((fav) => fav.id === todo.id);
+    if (isFavorite) {
+      setFavorites(favorites.filter((fav) => fav.id !== todo.id));
+    } else {
+      setFavorites([...favorites, todo]);
+    }
+  };
+
+  const filteredData = fullApiData.filter((item) =>
+    item.title.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  if (loading) return <h1>Carregando...</h1>;
 
   return (
     <div className="container">
-      <div className="controls">
-        <button onClick={fetchData}>Load Random Todo</button>
-        <button onClick={fetchAllData}>Load All Data</button>
+      <div className="favorites-section">
+        <h2>Meus Favoritos ({favorites.length})</h2>
+        {favorites.length === 0 ? (
+          <p>Nenhum favorito salvo.</p>
+        ) : (
+          <div className="favorites-grid">
+            {favorites.map((fav) => (
+              <div key={fav.id} className="fav-badge">
+                <span>{fav.title.slice(0, 20)}...</span>
+                <button onClick={() => toggleFavorite(fav)}>❌</button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-      {error && <p style={{ color: "red" }}>{error}</p>}
 
-      {apiData && (
-        <div className="single-todo">
-          <h1>Individual: {apiData.title}</h1>
-          <p>ID: {apiData.id} - Status: {apiData.completed ? "✅" : "❌"}</p>
-        </div>
-      )}
+      <hr />
+
+      <div className="search-box">
+        <input
+          type="text"
+          placeholder="Buscar tarefas..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+      </div>
 
       <div className="todo-list">
-        {fullApiData.map((item) => (
-          <div key={item.id} className="todo-card">
-            <h3>{item.title}</h3>
-            <p>ID: {item.id} | Finalizado: {item.completed ? "Sim" : "Não"}</p>
-          </div>
-        ))}
+        {filteredData.slice(0, 15).map((item) => {
+          const isFav = favorites.some((f) => f.id === item.id);
+          return (
+            <div key={item.id} className="todo-card">
+              <h3>{item.title}</h3>
+              <button 
+                className={isFav ? "btn-fav active" : "btn-fav"}
+                onClick={() => toggleFavorite(item)}
+              >
+                {isFav ? "Remover dos Favoritos" : "⭐ Favoritar"}
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
